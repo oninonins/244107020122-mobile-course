@@ -1,5 +1,8 @@
 import 'package:campus_notify/features/auth/data/datasources/secure_token_store.dart';
 import 'package:campus_notify/features/auth/data/repositories/mock_auth_repository.dart';
+import 'package:campus_notify/core/failures.dart';
+import 'package:campus_notify/features/auth/domain/entities/auth_session.dart';
+import 'package:campus_notify/features/auth/domain/repositories/auth_repository.dart';
 import 'package:campus_notify/features/auth/domain/repositories/token_store.dart';
 import 'package:campus_notify/features/auth/presentation/providers/auth_providers.dart';
 import 'package:campus_notify/main.dart';
@@ -7,6 +10,25 @@ import 'package:campus_notify/routes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _RejectingAuthRepository implements AuthRepository {
+  @override
+  Future<({AuthSession? session, Failure? failure})> login({
+    required String email,
+    required String password,
+  }) async => (
+    session: null,
+    failure: const AuthFailure('Email atau kata sandi tidak valid'),
+  );
+
+  @override
+  Future<({AuthSession? session, Failure? failure})> refresh(
+    String refreshToken,
+  ) async => (
+    session: null,
+    failure: const AuthFailure('Refresh token ditolak server'),
+  );
+}
 
 /// Mengganti `InMemoryTokenStore` supaya guard route dan alur login bisa diuji
 /// tanpa Keychain/Keystore sungguhan.
@@ -38,6 +60,33 @@ void main() {
 
     expect(find.text('Format email tidak valid'), findsOneWidget);
     expect(find.text('Minimal 6 karakter'), findsOneWidget);
+  });
+
+  testWidgets('kegagalan login ditampilkan kepada pengguna', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(InMemoryTokenStore()),
+          authRepositoryProvider.overrideWithValue(_RejectingAuthRepository()),
+        ],
+        child: const CampusNotifyApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('login-email')),
+      'mhs@polinema.ac.id',
+    );
+    await tester.enterText(
+      find.byKey(const Key('login-password')),
+      'rahasia123',
+    );
+    await tester.tap(find.byKey(const Key('login-submit')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Email atau kata sandi tidak valid'), findsOneWidget);
+    expect(find.byKey(const Key('login-submit')), findsOneWidget);
   });
 
   testWidgets('login valid menyimpan token dan masuk ke home', (tester) async {

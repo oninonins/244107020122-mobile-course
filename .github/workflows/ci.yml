@@ -7,6 +7,13 @@ on:
     branches: [develop]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify-week-7:
     name: week 7 format + analyze + test
@@ -100,6 +107,7 @@ jobs:
 
       - name: Test
         run: flutter test
+
   verify-week-11:
     name: week 11 format + analyze + test
     runs-on: ubuntu-latest
@@ -123,10 +131,69 @@ jobs:
         run: flutter pub get
 
       - name: Format
-        run: dart format --output=none --set-exit-if-changed lib test
+        run: dart format --output=none --set-exit-if-changed lib test integration_test
 
       - name: Static analysis
-        run: flutter analyze
+        run: flutter analyze --fatal-infos
 
       - name: Test
-        run: flutter test
+        run: flutter test --coverage
+
+  build-week-11:
+    name: week 11 build APK + AAB
+    runs-on: ubuntu-latest
+    needs: verify-week-11
+
+    # Hanya push dan workflow_dispatch. Pull request dari fork tidak mendapat
+    # akses GitHub Secrets, dan material Firebase tidak boleh dipakai di sana.
+    if: github.event_name != 'pull_request'
+
+    env:
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+
+    defaults:
+      run:
+        working-directory: 11-week-11-performance-optimization/campus_notify
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Siapkan Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.5
+          channel: stable
+          cache: true
+
+      - name: Ambil dependency
+        run: flutter pub get
+
+      # google-services.json di-gitignore karena berisi konfigurasi Firebase
+      # milik mesin lokal. Di runner, isinya dipulihkan dari secret base64.
+      - name: Tulis google-services.json dari secret
+        if: env.GOOGLE_SERVICES_JSON != ''
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
+
+      - name: Peringatkan secret belum diset
+        if: env.GOOGLE_SERVICES_JSON == ''
+        run: echo "::warning::Secret GOOGLE_SERVICES_JSON belum diset. Build Android dilewati; tambahkan secret agar artefak dihasilkan."
+
+      - name: Build APK release
+        if: env.GOOGLE_SERVICES_JSON != ''
+        run: flutter build apk --release
+
+      - name: Build AAB release
+        if: env.GOOGLE_SERVICES_JSON != ''
+        run: flutter build appbundle --release
+
+      - name: Unggah artefak Android
+        if: env.GOOGLE_SERVICES_JSON != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-builds
+          path: |
+            11-week-11-performance-optimization/campus_notify/build/app/outputs/flutter-apk/app-release.apk
+            11-week-11-performance-optimization/campus_notify/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7

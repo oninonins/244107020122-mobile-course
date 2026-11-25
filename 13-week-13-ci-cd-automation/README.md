@@ -60,6 +60,8 @@ base64 -w 0 android/app/google-services.json
 
 Workflow menulis ulang file itu dari secret sebelum build. Bila secret belum diset, job memberi peringatan dan melewati build Android; job verifikasi tetap hijau.
 
+Secret `GOOGLE_SERVICES_JSON` sudah terpasang di repository ini. Isinya berasal dari `android/app/google-services.json` lokal yang diubah ke base64, dan file aslinya tetap tidak masuk repository.
+
 ## Menjalankan pemeriksaan secara lokal
 
 Jalankan dari direktori `11-week-11-performance-optimization/campus_notify`:
@@ -86,16 +88,29 @@ Artefak disimpan 7 hari. Build sukses tidak berarti siap publikasi: signing, izi
 
 ## Hasil run
 
-- Commit pemicu: `3484f55` (dokumentasi Minggu 12), run pertama untuk pipeline ini menunggu push.
-- Status: menunggu run pertama setelah workflow ini di-push.
-- Artefak: menunggu run pertama.
+| Run | Commit | Hasil |
+| --- | --- | --- |
+| [45569444283](https://github.com/oninonins/244107020122-mobile-course/actions/runs/45569444283) | `9a7262a` | Semua job hijau, tetapi build di-skip karena secret belum ada. |
+| [45569911014](https://github.com/oninonins/244107020122-mobile-course/actions/runs/45569911014) | `9a7262a` | Semua job hijau, APK dan AAB berhasil dibangun dan diunggah. |
 
-Catat commit, status job, dan tautan run di sini setelah workflow dijalankan.
+Run kedua (`workflow_dispatch` pada branch `develop`):
+
+- `week 7`, `week 9`, `week 10`, `week 11`: format, analyze, dan test lulus.
+- `week 11 build APK + AAB`: `Tulis google-services.json dari secret`, `Build APK release`, `Build AAB release`, dan `Unggah artefak Android` semuanya `success`.
+- Artefak: `android-builds`, 76.901.116 byte (sekitar 73 MB), kedaluwarsa 2 Desember 2026.
+
+Artefak dapat diunduh dari halaman run pada tab **Actions**, atau dengan:
+
+```bash
+gh run download 45569911014 -n android-builds
+```
+
+Pemeriksaan lokal pada commit yang sama: `dart format` bersih, `flutter analyze --fatal-infos` tanpa temuan, `flutter test --coverage` lulus 81 test.
 
 ## Risiko keamanan yang belum ditangani
 
 - Release masih memakai debug signing key (`android/app/build.gradle.kts`). Keystore produksi belum disiapkan.
-- Secret `GOOGLE_SERVICES_JSON` belum tentu terpasang di repository; tanpa itu artefak Android tidak dihasilkan.
+- Secret `GOOGLE_SERVICES_JSON` berisi konfigurasi Firebase dan harus dirotasi bila bocor. Akses ke secret perlu dibatasi pada workflow rilis.
 - Nilai `--dart-define` dikompilasi ke aplikasi, jadi bukan tempat menyimpan credential.
 - Workflow ini belum mengunggah ke Play Store dan belum menandatangani rilis secara resmi.
 

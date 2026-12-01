@@ -1,0 +1,124 @@
+# Laporan Rilis Beta — Minggu 14 (Deployment dan Monitoring)
+
+## 1. Identitas Kandidat Rilis
+
+| Atribut | Nilai |
+| --- | --- |
+| Aplikasi | `campus_notify` ([`11-week-11-performance-optimization/campus_notify`](../../11-week-11-performance-optimization/campus_notify)) |
+| Versi aplikasi (`pubspec.yaml`) | `1.2.0+3` (`versionName: 1.2.0`, `versionCode: 3`; naik dari `1.1.0+2`) |
+| Branch / base commit | `develop` (dibangun di atas `1d06d4f`) |
+| Tag rilis yang disarankan | `v1.2.0-beta.1` (dibuat setelah pipeline CI & verifikasi perangkat lulus) |
+| Jalur distribusi uji internal | **Firebase App Distribution** (privat; akun Google Play Console tidak tersedia) |
+| Perangkat uji yang disiapkan | `24094RAD4G` (`android-arm64`, Android 16 / API 36) |
+
+### Ringkasan perubahan pada kandidat `1.2.0+3`
+
+1. Menambahkan dependensi `firebase_crashlytics` (`^5.4.1`) dan `firebase_analytics` (`^12.6.1`) serta plugin Gradle `com.google.firebase.crashlytics` (`3.0.6`).
+2. Menambahkan dukungan release signing berbasis `android/key.properties` di `android/app/build.gradle.kts` dengan validasi fail-fast (`requireNotNull`) dan fallback aman ke `debug` signing agar runner CI tanpa secret keystore tetap hijau.
+3. Menambahkan lapisan monitoring (`lib/features/monitoring/`) mengikuti Clean Architecture + Riverpod:
+   - Kontrak `TelemetryReporter`, validator nama event `isValidAnalyticsEventName`, dan penyaring parameter sensitif `sanitizeTelemetryParameters` di lapisan `domain/`.
+   - Implementasi `FirebaseTelemetryReporter` dan `configureCrashlyticsErrorHandlers()` (`FlutterError.onError` + `PlatformDispatcher.instance.onError`) di lapisan `data/`, dipanggil dari `main()` tepat setelah `Firebase.initializeApp()`.
+   - Provider `telemetryReporterProvider` di lapisan `presentation/` tanpa impor langsung SDK Firebase di widget.
+4. Menambahkan kartu `Debug Telemetry (Beta)` terisolasi (`RepaintBoundary`) di `HomePage` untuk menguji event `beta_feedback_sent`, laporan non-fatal error, dan uji crash fatal berkonfirmasi (khusus perangkat uji), serta pencatatan event non-sensitif `announcement_menu_opened`.
+5. Menambahkan 9 unit & widget test baru (`test/monitoring/telemetry_reporter_test.dart` dan `test/presentation/telemetry_debug_card_test.dart`).
+
+---
+
+## 2. Hasil Pemeriksaan Pra-Rilis & Artefak Build
+
+Seluruh pemeriksaan dijalankan dari direktori `11-week-11-performance-optimization/campus_notify`:
+
+| Pemeriksaan | Perintah | Status | Ringkasan Hasil |
+| --- | --- | --- | --- |
+| Format kode | `dart format --output=none --set-exit-if-changed lib test integration_test` | Lulus | 49 file diperiksa, 0 perlu diubah. |
+| Analisis statis | `flutter analyze --fatal-infos` | Lulus | `No issues found!` (0 error, 0 warning, 0 info). |
+| Pengujian otomatis | `flutter test --coverage` | Lulus | **90/90 test lulus** (81 test lama + 9 test telemetry & isolasi rebuild `_SessionCards`). |
+| Build AAB release | `flutter build appbundle --release` | Lulus | `build/app/outputs/bundle/release/app-release.aab` (`54.065.668` byte / `51.6 MB`), SHA-256: `DC857A273C2CCEDF56B090F8CF9F7B8F976EC1D3FBD6B25DD4B9A1088EE8951A`. |
+| Build APK release (`arm64`) | `flutter build apk --release --target-platform android-arm64` | Menunggu tahap build berikutnya | Akan dibangun setelah commit & push untuk distribusi ke Firebase App Distribution dan instalasi perangkat uji. |
+| Pipeline GitHub Actions (`ci.yml`) | `verify-week-11` + `build-week-11` | Menunggu push | Akan tercatat setelah commit ini di-push ke branch `develop`. |
+
+> **Catatan peringatan build (non-blocking):** Gradle mencatat peringatan bahwa plugin `firebase_analytics`, `firebase_core`, dan `firebase_crashlytics` masih menerapkan Kotlin Gradle Plugin (KGP) alih-alih Built-in Kotlin. Build AAB tetap sukses dan ditandatangani dengan benar.
+
+---
+
+## 3. Konfigurasi Signing, Keamanan, dan Privasi Telemetry
+
+- **Upload keystore lokal:** Dibuat secara lokal pada `android/app/upload-keystore.jks` (RSA 2048-bit, alias `upload`) dan dirujuk oleh `android/key.properties`. Password dibuat acak secara lokal dan tidak pernah dicetak ke log maupun disimpan di repository.
+- **Perlindungan rahasia di Git:** Diverifikasi lewat `git status -sb` bahwa `android/app/upload-keystore.jks`, `android/key.properties`, dan `android/app/google-services.json` seluruhnya terabaikan oleh `android/.gitignore`.
+- **Fallback CI:** Pada GitHub Actions (`build-week-11`), karena `android/key.properties` tidak tersedia, `build.gradle.kts` otomatis menggunakan `debug` signing sehingga verifikasi build CI tetap hijau tanpa menyimpan keystore produksi di workflow PR/CI dasar.
+- **Sanitasi data telemetry:** `sanitizeTelemetryParameters()` secara otomatis membuang key sensitif (`email`, `token`, `password`, `authorization`, `uid`, `user_id`, `session`, dll.) serta nilai string yang menyerupai alamat email atau token `Bearer`/`JWT` (`eyJ...`) sebelum dikirim ke Firebase Analytics.
+
+### Skema Event Analytics Non-Sensitif
+
+| Nama Event | Pemicu | Parameter | Data Sensitif |
+| --- | --- | --- | --- |
+| `beta_feedback_sent` | Tombol **Kirim event Analytics** pada kartu `Debug Telemetry (Beta)` di `HomePage` | `screen_name: 'home'` | Tidak ada |
+| `announcement_menu_opened` | Mengetuk kartu menu **Pengumuman Campus** atau **Daftar Pengumuman** di `HomePage` | `screen_name: 'home'`, `target: 'announcement_detail' \| 'announcement_list'` | Tidak ada |
+
+---
+
+## 4. Bukti Distribusi & Pengujian Perangkat
+
+### Keterbatasan Layanan Distribusi
+
+Akun **Google Play Console** (track *Internal testing*) tidak tersedia pada pengerjaan praktikum ini. Sebagai jalur alternatif privat sesuai Codelab #1 dan #3, distribusi beta diarahkan menggunakan **Firebase App Distribution** pada project Firebase yang sama dengan `android/app/google-services.json`.
+
+### Status Distribusi & Pengujian Perangkat
+
+| Item Verifikasi | Status | Detail / Bukti |
+| --- | --- | --- |
+| Unggah APK beta (`1.2.0+3`) ke Firebase App Distribution | Belum dilakukan (menunggu build APK) | Akan diisi tautan rilis internal / grup tester dan screenshot setelah unggah benar-benar dilakukan. |
+| Instalasi & uji alur utama di `24094RAD4G` (Android 16 / API 36) | Belum dilakukan (menunggu build APK) | Alur yang diuji: login → dashboard → daftar pengumuman → pencarian → logout. |
+| Verifikasi event `beta_feedback_sent` di Firebase Analytics (DebugView/Events) | Belum dilakukan (menunggu uji perangkat) | Screenshot disamarkan akan disimpan di `14-week-14-deployment-monitoring/screenshots/`. |
+| Verifikasi non-fatal error & crash fatal uji di Firebase Crashlytics | Belum dilakukan (menunggu uji perangkat) | Memastikan versi `1.2.0 (3)`, tipe perangkat, dan stack trace muncul tanpa PII. |
+
+*(Sesuai ketentuan Codelab #6, tidak ada bukti dashboard atau distribusi yang dibuat-buat sebelum eksekusi nyata dilakukan.)*
+
+---
+
+## 5. Temuan, Triage, dan Keputusan Rilis
+
+### Temuan selama Penyiapan Kandidat Rilis
+
+| ID | Sumber | Deskripsi Masalah | Dampak | Akar Masalah & Perbaikan | Status |
+| --- | --- | --- | --- | --- | --- |
+| `REL-01` | `flutter analyze --fatal-infos` | `unnecessary_import` pada `dart:ui` di `firebase_telemetry_reporter.dart`. | Memblokir gerbang CI (`--fatal-infos`). | `PlatformDispatcher` sudah diekspor oleh `package:flutter/foundation.dart`. Impor `dart:ui` dihapus; `flutter analyze --fatal-infos` kembali 0 issue. | Selesai |
+| `REL-02` | `flutter build appbundle --release` | Task `:app:signReleaseBundle` gagal dengan `java.lang.NullPointerException` di `FinalizeBundleTask$BundleToolRunnable`. | Memblokir pembuatan AAB bertanda tangan rilis. | `Set-Content -Encoding UTF8` di Windows PowerShell 5.1 menyisipkan UTF-8 BOM (`EF BB BF`) pada `android/key.properties`, sehingga kunci pertama dibaca sebagai `\uFEFFstorePassword` dan `storePassword` bernilai `null`. Diperbaiki dengan menulis ulang `key.properties` sebagai UTF-8 tanpa BOM (`73 74 6F`) serta menambahkan `requireNotNull(...)` pada `android/app/build.gradle.kts`. Build AAB ulang lulus (`51.6 MB`). | Selesai |
+| `REL-03` | Build lokal Android | Build AAB/APK lokal memerlukan waktu lama (~3,5–8 menit). | Memperlambat iterasi lokal (tidak memengaruhi stabilitas runtime). | `kotlin.incremental=false` (project di `D:`, pub cache di `C:`) dan kompilasi 3 ABI sekaligus. Untuk uji perangkat lokal `24094RAD4G`, gunakan `--target-platform android-arm64`. | Dimiti­gasi |
+
+### Keputusan Rilis Saat Ini
+
+- **Keputusan:** **TAHAN PERLUASAN DISTRIBUSI (Siap Uji Internal Terbatas, Belum Siap Perluasan Beta)**
+- **Alasan:** Seluruh gerbang kualitas kode (format, analyzer `--fatal-infos`, 90/90 test) dan build AAB release bertanda tangan sudah lulus, **namun** verifikasi runtime pada perangkat Android fisik, distribusi via Firebase App Distribution, serta konfirmasi sinyal telemetry (Crashlytics & Analytics) di dashboard Firebase belum selesai dijalankan.
+- **Penanggung jawab:** Pengembang `campus_notify` (NIM `244107020122`).
+- **Langkah berikutnya sebelum memperluas distribusi:**
+  1. Push commit kandidat `1.2.0+3` ke `develop` dan pastikan workflow GitHub Actions `verify-week-11` & `build-week-11` hijau.
+  2. Bangun `app-release.apk` (`android-arm64`), unggah ke **Firebase App Distribution**, dan instal pada perangkat uji `24094RAD4G`.
+  3. Jalankan alur utama serta picu event `beta_feedback_sent`, non-fatal error, dan (opsional) uji crash fatal; lampirkan screenshot dashboard yang disamarkan di `screenshots/` lalu perbarui bagian 4 laporan ini.
+
+---
+
+## 6. Catatan Penggunaan AI dan Sanitasi Log
+
+### Aturan Sanitasi Sebelum Analisis AI
+
+Sebelum log atau error dibagikan ke asisten AI untuk membantu diagnosis, data berikut dipastikan **tidak disertakan atau disamarkan**:
+- Password keystore (`storePassword`, `keyPassword`) — dibuat otomatis tanpa dicetak ke log dan tidak dimasukkan ke prompt.
+- Isi `android/app/google-services.json`, token FCM penuh, access/refresh token, dan email pengguna produksi.
+- Identitas perangkat sensitif yang tidak diperlukan pada screenshot laporan.
+
+### Contoh Konteks Log Tersamarkan & Verifikasi Saran AI
+
+1. **Kasus `REL-02` (`:app:signReleaseBundle` `NullPointerException`):**
+   - **Potongan log tersamarkan yang dianalisis:**
+     ```text
+     Execution failed for task ':app:signReleaseBundle'.
+     > A failure occurred while executing com.android.build.gradle.internal.tasks.FinalizeBundleTask$BundleToolRunnable
+        > java.lang.NullPointerException (no error message)
+     ```
+   - **Hipotesis AI:** `java.util.Properties.load()` gagal membaca `storePassword` pada baris pertama `android/key.properties` akibat UTF-8 BOM (`EF BB BF`) yang disisipkan PowerShell 5.1.
+   - **Verifikasi faktual:**
+     - Inspeksi 3 byte pertama `android/key.properties` (tanpa membaca isi password) membuktikan header `EF BB BF`.
+     - Setelah BOM dihapus (3 byte pertama menjadi `73 74 6F` = `sto`) dan validasi `requireNotNull` ditambahkan ke `build.gradle.kts`, `flutter build appbundle --release` dijalankan ulang dan berhasil membangun `app-release.aab` (`51.6 MB`).
+2. **Verifikasi implementasi telemetry dengan kode & test:**
+   - Seluruh kode monitoring yang disusun dibuktikan secara objektif dengan `dart format --output=none --set-exit-if-changed`, `flutter analyze --fatal-infos` (0 issue), dan `flutter test --coverage` (90/90 lulus, termasuk test sterilitas parameter sensitif dan test isolasi rebuild `_SessionCards`).

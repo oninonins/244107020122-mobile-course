@@ -10,6 +10,7 @@ import 'features/announcements/presentation/pages/announcement_page.dart';
 import 'features/announcements/presentation/pages/home_page.dart';
 import 'features/auth/presentation/pages/login_page.dart';
 import 'features/auth/presentation/providers/auth_providers.dart';
+import 'features/monitoring/data/firebase_telemetry_reporter.dart';
 import 'features/notifications/data/firebase_push_repository.dart';
 import 'features/notifications/presentation/providers/push_providers.dart';
 import 'routes.dart';
@@ -24,6 +25,10 @@ Future<void> main() async {
   // Wajib sebelum runApp: seluruh plugin Firebase bergantung pada instance
   // default ini.
   await Firebase.initializeApp();
+
+  // Pasang global error handler Crashlytics setelah Firebase siap agar error
+  // Flutter maupun async error terekam otomatis pada build uji/beta.
+  configureCrashlyticsErrorHandlers();
 
   // Android 10+ tidak mengirim broadcast ke app yang sudah terminated, sehingga
   // handler harus didaftarkan lebih awal. Harus fungsi top-level dengan

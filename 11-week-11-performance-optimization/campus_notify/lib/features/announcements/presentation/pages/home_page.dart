@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/format.dart';
 import '../../../../routes.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../monitoring/presentation/providers/monitoring_providers.dart';
 import '../../../notifications/presentation/providers/push_providers.dart';
 
 /// Dashboard.
@@ -54,6 +55,7 @@ class HomePage extends ConsumerWidget {
             title: 'Pengumuman Campus',
             subtitle: 'Halaman tujuan deep link notifikasi (dari FCM).',
             route: Routes.announcementDetail('3'),
+            analyticsTarget: 'announcement_detail',
           ),
           const SizedBox(height: 8),
           _MenuCard(
@@ -62,7 +64,10 @@ class HomePage extends ConsumerWidget {
             title: 'Daftar Pengumuman',
             subtitle: 'Lihat dan cari semua pengumuman kampus.',
             route: Routes.announcementList,
+            analyticsTarget: 'announcement_list',
           ),
+          const SizedBox(height: 8),
+          const RepaintBoundary(child: _TelemetryDebugCard()),
         ],
       ),
     );
@@ -143,13 +148,14 @@ class _SessionCards extends ConsumerWidget {
 /// `const` di call site membuat widget ini tidak pernah dibangun ulang ketika
 /// halaman induknya rebuild, karena seluruh argumennya sudah diketahui saat
 /// kompilasi.
-class _MenuCard extends StatelessWidget {
+class _MenuCard extends ConsumerWidget {
   const _MenuCard({
     required this.itemKey,
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.route,
+    required this.analyticsTarget,
   });
 
   final Key itemKey;
@@ -157,9 +163,10 @@ class _MenuCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final String route;
+  final String analyticsTarget;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Card(
       child: ListTile(
         key: itemKey,
@@ -167,7 +174,20 @@ class _MenuCard extends StatelessWidget {
         title: Text(title),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => context.push(route),
+        onTap: () {
+          unawaited(
+            ref
+                .read(telemetryReporterProvider)
+                .logEvent(
+                  name: 'announcement_menu_opened',
+                  parameters: {
+                    'screen_name': 'home',
+                    'target': analyticsTarget,
+                  },
+                ),
+          );
+          context.push(route);
+        },
       ),
     );
   }
@@ -343,6 +363,123 @@ class _FcmDebugCardState extends ConsumerState<_FcmDebugCard> {
               'Topik untuk broadcast ke semua mahasiswa. Nilai dan '
               'tagihan dikirim ke token perangkat, bukan topik.',
               style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kartu Debug Telemetry untuk verifikasi Crashlytics & Analytics pada rilis
+/// beta. State terisolasi di widget ini agar tidak memicu rebuild `_SessionCards`.
+class _TelemetryDebugCard extends ConsumerStatefulWidget {
+  const _TelemetryDebugCard();
+
+  @override
+  ConsumerState<_TelemetryDebugCard> createState() =>
+      _TelemetryDebugCardState();
+}
+
+class _TelemetryDebugCardState extends ConsumerState<_TelemetryDebugCard> {
+  String? _lastStatus;
+
+  Future<void> _sendAnalyticsEvent() async {
+    await ref
+        .read(telemetryReporterProvider)
+        .logEvent(
+          name: 'beta_feedback_sent',
+          parameters: const {'screen_name': 'home'},
+        );
+    if (!mounted) return;
+    setState(() => _lastStatus = 'Event beta_feedback_sent terkirim');
+  }
+
+  Future<void> _sendNonFatalError() async {
+    await ref
+        .read(telemetryReporterProvider)
+        .recordNonFatal(
+          StateError('Simulasi error non-fatal uji beta'),
+          StackTrace.current,
+          reason: 'Verifikasi Crashlytics Minggu 14',
+        );
+    if (!mounted) return;
+    setState(() => _lastStatus = 'Error non-fatal terkirim ke Crashlytics');
+  }
+
+  Future<void> _confirmAndTriggerCrash() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Uji crash fatal'),
+        content: const Text(
+          'Tindakan ini akan menutup paksa aplikasi untuk menguji pelaporan '
+          'Crashlytics. Jalankan hanya pada build/perangkat uji beta.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('telemetry-crash-cancel'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            key: const Key('telemetry-crash-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Picu crash'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    ref.read(telemetryReporterProvider).triggerTestCrash();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Debug Telemetry (Beta)',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Verifikasi Firebase Analytics dan Crashlytics tanpa mengirim '
+              'email, token, atau data pribadi.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            if (_lastStatus != null) ...[
+              const SizedBox(height: 8),
+              _TokenRow(label: 'Status', value: _lastStatus),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  key: const Key('telemetry-send-event'),
+                  onPressed: _sendAnalyticsEvent,
+                  icon: const Icon(Icons.analytics_outlined),
+                  label: const Text('Kirim event Analytics'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('telemetry-non-fatal'),
+                  onPressed: _sendNonFatalError,
+                  icon: const Icon(Icons.bug_report_outlined),
+                  label: const Text('Kirim error non-fatal'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('telemetry-fatal-crash'),
+                  onPressed: _confirmAndTriggerCrash,
+                  icon: const Icon(Icons.warning_amber_outlined),
+                  label: const Text('Uji crash fatal'),
+                ),
+              ],
             ),
           ],
         ),

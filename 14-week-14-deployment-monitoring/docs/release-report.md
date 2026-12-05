@@ -71,12 +71,12 @@ Akun **Google Play Console** (track *Internal testing*) tidak tersedia pada peng
 
 | Item Verifikasi | Status | Detail / Bukti |
 | --- | --- | --- |
-| Unggah APK beta (`1.2.0+3`) ke Firebase App Distribution | Siap diunggah (`app-release.apk` tersedia) | Unggah `build/app/outputs/flutter-apk/app-release.apk` (SHA-256 `BC66FF63...`) hasil build dengan `--dart-define=TELEMETRY_DEBUG=true` ke Firebase Console → App Distribution, lalu catat grup tester & screenshot di sini. |
-| Instalasi & uji alur utama di `24094RAD4G` (Android 16 / API 36) | Belum dilakukan (menunggu instalasi beta) | Alur yang diuji: login → dashboard → daftar pengumuman → pencarian → logout. |
-| Verifikasi event `beta_feedback_sent` di Firebase Analytics (DebugView/Events) | Belum dilakukan (menunggu uji perangkat) | Screenshot disamarkan akan disimpan di `14-week-14-deployment-monitoring/screenshots/`. |
-| Verifikasi non-fatal error & crash fatal uji di Firebase Crashlytics | Belum dilakukan (menunggu uji perangkat) | Memastikan versi `1.2.0 (3)`, tipe perangkat, dan stack trace muncul tanpa PII. |
+| Unggah APK beta (`1.2.0+3`) ke Firebase App Distribution | **Belum dilakukan** | APK siap: `build/app/outputs/flutter-apk/app-release.apk`, SHA-256 `BC66FF63...`, build `--dart-define=TELEMETRY_DEBUG=true`. Login Firebase CLI/Console belum selesai pada sesi ini (butuh authorization code akun Google), jadi unggahan dan undangan tester ditunda. |
+| Instalasi & uji alur utama di `24094RAD4G` (Android 16 / API 36) | **Selesai terbatas** | APK rilis terpasang dan berjalan; sesi login mock aktif, kartu Debug Telemetry tampil. Alur login → dashboard → daftar pengumuman → pencarian → logout tidak diulang seluruhnya pada sesi ini. Screenshot: [`screenshots/01-debug-telemetry.jpeg`](../screenshots/01-debug-telemetry.jpeg). |
+| Verifikasi event `beta_feedback_sent` | **Terverifikasi di UI, belum di dashboard** | Tombol **Kirim event Analytics** ditekan; status sukses tampil di kartu. Dashboard Analytics/DebugView belum dibuka, dan baris `FA` untuk aplikasi ini tidak tertangkap di logcat, sehingga pengiriman ke server belum dapat diklaim. Screenshot: [`screenshots/02-analytics-nonfatal-status.jpeg`](../screenshots/02-analytics-nonfatal-status.jpeg). |
+| Verifikasi non-fatal error & crash fatal uji di Crashlytics | **Terverifikasi di perangkat, belum di dashboard** | Non-fatal: status "Error non-fatal terkirim ke Crashlytics" tampil di UI. Fatal: aplikasi tertutup, logcat mencatat `FATAL EXCEPTION` dengan `FirebaseCrashlyticsTestCrash`, dan `exit-info` mencatat `reason=4 (APP CRASH(EXCEPTION))` pada `2026-12-05 22:01:12`. Munculnya isu di dashboard Crashlytics belum dicek. Screenshot: [`screenshots/03-crash-fatal.jpeg`](../screenshots/03-crash-fatal.jpeg). |
 
-*(Sesuai ketentuan Codelab #6, tidak ada bukti dashboard atau distribusi yang dibuat-buat sebelum eksekusi nyata dilakukan.)*
+Bukti tambahan ada di [`README.md`](../README.md#bukti-verifikasi-perangkat). Distribusi ke tester dan verifikasi dashboard **belum** diklaim selesai.
 
 ---
 
@@ -94,12 +94,12 @@ Akun **Google Play Console** (track *Internal testing*) tidak tersedia pada peng
 ### Keputusan Rilis Saat Ini
 
 - **Keputusan:** **TAHAN PERLUASAN DISTRIBUSI (Siap Uji Internal Terbatas, Belum Siap Perluasan Beta)**
-- **Alasan:** Seluruh gerbang kualitas kode (format, analyzer `--fatal-infos`, 90/90 test) dan build AAB release bertanda tangan sudah lulus, **namun** verifikasi runtime pada perangkat Android fisik, distribusi via Firebase App Distribution, serta konfirmasi sinyal telemetry (Crashlytics & Analytics) di dashboard Firebase belum selesai dijalankan.
+- **Alasan:** Gerbang kualitas kode (format, analyzer `--fatal-infos`, 90/90 test), build release bertanda tangan, dan tiga skenario telemetry pada perangkat `24094RAD4G` sudah terverifikasi lokal. Namun distribusi via Firebase App Distribution belum diunggah dan dashboard Crashlytics/Analytics belum dikonfirmasi, sehingga bukti untuk perluasan beta belum lengkap.
 - **Penanggung jawab:** Pengembang `campus_notify` (NIM `244107020122`).
 - **Langkah berikutnya sebelum memperluas distribusi:**
-  1. Workflow untuk commit `1d7284b` sudah hijau pada [run `46647708670`](https://github.com/oninonins/244107020122-mobile-course/actions/runs/46647708670). Artefak CI hanya untuk verifikasi build, bukan distribusi.
-  2. Unggah `build/app/outputs/flutter-apk/app-release.apk` (`51.7 MB`, build dengan `--dart-define=TELEMETRY_DEBUG=true`) ke **Firebase App Distribution**, undang tester, dan instal pada perangkat uji `24094RAD4G`.
-  3. Jalankan alur utama serta picu event `beta_feedback_sent`, non-fatal error, dan (opsional) uji crash fatal; lampirkan screenshot dashboard yang disamarkan di `screenshots/` lalu perbarui bagian 4 laporan ini.
+  1. Workflow terbaru untuk `782338a` sudah hijau (run `47531230823`). Artefak CI hanya untuk verifikasi build, bukan distribusi.
+  2. Selesaikan login Firebase CLI (`firebase login`), lalu unggah `build/app/outputs/flutter-apk/app-release.apk` (`51.7 MB`, SHA-256 `BC66FF63...`) ke **Firebase App Distribution** dan undang tester.
+  3. Buka dashboard Analytics dan Crashlytics untuk memastikan event/isu dari build `1.2.0 (3)` benar-benar muncul, lalu lampirkan screenshot-nya.
 
 ---
 

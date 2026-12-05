@@ -17,6 +17,7 @@ Laporan rilis beta lengkap ada di [`docs/release-report.md`](docs/release-report
    - Kartu `Debug Telemetry (Beta)` terisolasi (`RepaintBoundary`) ditambahkan di `HomePage` untuk memicu event `beta_feedback_sent`, non-fatal error, dan uji crash fatal berkonfirmasi tanpa memicu rebuild kartu sesi.
 3. **Distribusi privat**:
    - Memakai **Firebase App Distribution** karena akses akun Google Play Console tidak tersedia; keterbatasan dan langkah verifikasi perangkat dicatat secara transparan di [`docs/release-report.md`](docs/release-report.md).
+   - Status: APK kandidat sudah siap, tetapi unggahan dan undangan tester **belum** dilakukan karena login Firebase CLI/Console belum selesai.
 4. **Gerbang build debug**:
    - Kartu `Debug Telemetry (Beta)` dan tombol uji crash dibatasi flag `TELEMETRY_DEBUG` (`lib/features/monitoring/telemetry_debug.dart`). Build rilis biasa tidak membawa tombol crash; build beta verifikasi memakai `--dart-define=TELEMETRY_DEBUG=true`.
 
@@ -40,6 +41,28 @@ flutter build apk --release --dart-define=TELEMETRY_DEBUG=true
 - `flutter test --coverage`: lulus (**90/90 test**, termasuk 9 test baru untuk sanitasi telemetry, kartu debug telemetry, dan isolasi rebuild `_SessionCards`).
 - `flutter build appbundle --release --dart-define=TELEMETRY_DEBUG=true`: lulus (`51.6 MB`, ditandatangani dengan upload keystore lokal; SHA-256 di laporan rilis).
 - `flutter build apk --release --dart-define=TELEMETRY_DEBUG=true`: lulus (`51.7 MB`, ditandatangani dengan upload keystore lokal; SHA-256 di laporan rilis).
+
+## Bukti Verifikasi Perangkat
+
+Perangkat uji: `24094RAD4G`, Android 16 (API 36). APK: `1.2.0+3` release-signed (SHA-256 `BC66FF6320FD71B87D844362596B57BEA4E62D4E911EACEDE478CAFECB54D3D8`), build dengan `--dart-define=TELEMETRY_DEBUG=true`. Tanggal uji: 5 Desember 2026.
+
+| Bukti | Keterangan |
+| --- | --- |
+| ![Kartu Debug Telemetry](screenshots/01-debug-telemetry.jpeg) | Kartu `Debug Telemetry (Beta)` muncul pada build beta ber-flag. |
+| ![Status event dan non-fatal](screenshots/02-analytics-nonfatal-status.jpeg) | `beta_feedback_sent` dikirim, lalu status non-fatal terkonfirmasi di UI. |
+| ![App ditutup paksa](screenshots/03-crash-fatal.jpeg) | Uji crash fatal menutup aplikasi; Android mencatat `APP CRASH(EXCEPTION)`. |
+
+Logcat crash buffer membuktikan jalur rilis yang diuji:
+
+```text
+12-05 22:01:12.527  E AndroidRuntime: FATAL EXCEPTION: main
+12-05 22:01:12.527  E AndroidRuntime: Process: com.example.campus_notify, PID: 6340
+12-05 22:01:12.527  E AndroidRuntime: io.flutter.plugins.firebase.crashlytics.FirebaseCrashlyticsTestCrash: This is a test crash caused by calling .crash() in Dart.
+```
+
+`adb shell dumpsys activity exit-info com.example.campus_notify` juga mencatat `reason=4 (APP CRASH(EXCEPTION))` pada waktu yang sama.
+
+Status pengujian ini: tiga skenario telemetry sudah dilakukan di perangkat. Alur utama penuh (login sampai logout) dan dashboard Firebase belum diverifikasi pada sesi ini; distribusi App Distribution juga belum diunggah. Dashboard Analytics/DebugView tidak menangkap bukti tambahan, dan logcat tidak memuat baris `FA` untuk aplikasi ini, jadi pengiriman event ke server tidak diklaim.
 
 ## Refleksi
 

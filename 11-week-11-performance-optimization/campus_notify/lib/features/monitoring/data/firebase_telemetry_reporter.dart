@@ -5,6 +5,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 
 import '../domain/repositories/telemetry_reporter.dart';
+import '../telemetry_debug.dart';
 
 /// Memasang global error handler Crashlytics setelah `Firebase.initializeApp()`
 /// selesai pada `main()`.
@@ -67,6 +68,10 @@ class FirebaseTelemetryReporter implements TelemetryReporter {
 
   @override
   void triggerTestCrash() {
+    if (!telemetryDebugEnabled) {
+      debugPrint('[telemetry] uji crash dinonaktifkan pada build ini');
+      return;
+    }
     FirebaseCrashlytics.instance.crash();
   }
 }

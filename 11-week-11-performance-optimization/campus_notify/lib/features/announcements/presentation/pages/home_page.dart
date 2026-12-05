@@ -8,6 +8,7 @@ import '../../../../core/format.dart';
 import '../../../../routes.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../monitoring/presentation/providers/monitoring_providers.dart';
+import '../../../monitoring/telemetry_debug.dart';
 import '../../../notifications/presentation/providers/push_providers.dart';
 
 /// Dashboard.
@@ -67,7 +68,8 @@ class HomePage extends ConsumerWidget {
             analyticsTarget: 'announcement_list',
           ),
           const SizedBox(height: 8),
-          const RepaintBoundary(child: _TelemetryDebugCard()),
+          if (telemetryDebugEnabled)
+            const RepaintBoundary(child: _TelemetryDebugCard()),
         ],
       ),
     );

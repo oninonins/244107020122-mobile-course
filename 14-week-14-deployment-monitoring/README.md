@@ -17,6 +17,8 @@ Laporan rilis beta lengkap ada di [`docs/release-report.md`](docs/release-report
    - Kartu `Debug Telemetry (Beta)` terisolasi (`RepaintBoundary`) ditambahkan di `HomePage` untuk memicu event `beta_feedback_sent`, non-fatal error, dan uji crash fatal berkonfirmasi tanpa memicu rebuild kartu sesi.
 3. **Distribusi privat**:
    - Memakai **Firebase App Distribution** karena akses akun Google Play Console tidak tersedia; keterbatasan dan langkah verifikasi perangkat dicatat secara transparan di [`docs/release-report.md`](docs/release-report.md).
+4. **Gerbang build debug**:
+   - Kartu `Debug Telemetry (Beta)` dan tombol uji crash dibatasi flag `TELEMETRY_DEBUG` (`lib/features/monitoring/telemetry_debug.dart`). Build rilis biasa tidak membawa tombol crash; build beta verifikasi memakai `--dart-define=TELEMETRY_DEBUG=true`.
 
 ## Perintah Pemeriksaan Lokal
 
@@ -27,16 +29,17 @@ flutter pub get
 dart format --output=none --set-exit-if-changed lib test integration_test
 flutter analyze --fatal-infos
 flutter test --coverage
-flutter build appbundle --release
-flutter build apk --release --target-platform android-arm64
+flutter build appbundle --release --dart-define=TELEMETRY_DEBUG=true
+flutter build apk --release --dart-define=TELEMETRY_DEBUG=true
 ```
 
 ### Hasil Pemeriksaan Terakhir
 
-- `dart format --output=none --set-exit-if-changed lib test integration_test`: lulus (49 file, 0 perubahan).
+- `dart format --output=none --set-exit-if-changed lib test integration_test`: lulus (50 file, 0 perubahan).
 - `flutter analyze --fatal-infos`: lulus (`No issues found!`).
 - `flutter test --coverage`: lulus (**90/90 test**, termasuk 9 test baru untuk sanitasi telemetry, kartu debug telemetry, dan isolasi rebuild `_SessionCards`).
-- `flutter build appbundle --release`: lulus (`51.6 MB`, ditandatangani dengan upload keystore lokal).
+- `flutter build appbundle --release --dart-define=TELEMETRY_DEBUG=true`: lulus (`51.6 MB`, ditandatangani dengan upload keystore lokal; SHA-256 di laporan rilis).
+- `flutter build apk --release --dart-define=TELEMETRY_DEBUG=true`: lulus (`51.7 MB`, ditandatangani dengan upload keystore lokal; SHA-256 di laporan rilis).
 
 ## Refleksi
 

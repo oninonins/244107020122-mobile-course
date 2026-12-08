@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../../core/failures.dart';
 import '../../../core/format.dart';
+import '../../../core/secure_logger.dart';
 import '../domain/repositories/push_repositories.dart';
 
 final _local = FlutterLocalNotificationsPlugin();
@@ -49,9 +50,11 @@ bool _topicSubscribed = false;
 /// setelah aplikasi dibuka kembali.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  debugPrint(
-    '[FCM background] route=${message.data['route']} '
-    'title=${message.notification?.title}',
+  // Hanya mencatat route saat kDebugMode; judul/isi notifikasi tidak dicetak
+  // ke log sistem untuk mencegah kebocoran konten pribadi.
+  secureDebugLog(
+    '[FCM background] route=${message.data['route']}',
+    name: 'campus_notify.fcm',
   );
 }
 

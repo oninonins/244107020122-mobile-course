@@ -1,7 +1,54 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 
 import '../domain/repositories/auth_repository.dart';
 import '../domain/repositories/token_store.dart';
+
+/// Base URL API yang dikonfigurasi saat build melalui `--dart-define`.
+///
+/// Nilai ini adalah KONFIGURASI, bukan tempat menyimpan secret/API key karena
+/// ikut terkompilasi ke binary aplikasi.
+const defaultApiBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'https://example-campus-api.test',
+);
+
+/// Memastikan URL API memakai skema HTTPS dengan host yang valid agar lalu
+/// lintas cleartext (`http://`) selalu ditolak.
+Uri validateSecureBaseUrl(String baseUrl) {
+  final uri = Uri.tryParse(baseUrl.trim());
+  if (uri == null || uri.scheme.toLowerCase() != 'https' || uri.host.isEmpty) {
+    throw ArgumentError.value(
+      baseUrl,
+      'baseUrl',
+      'API base URL wajib menggunakan skema https:// dengan host yang valid.',
+    );
+  }
+  return uri;
+}
+
+/// Memasang adapter HTTP dengan certificate pinning (CA/sertifikat tepercaya
+/// tertentu saja) dan memastikan validasi sertifikat tidak pernah dimatikan.
+void configurePinnedHttpAdapter(Dio dio, List<int> pinnedCaBytes) {
+  if (pinnedCaBytes.isEmpty) {
+    throw ArgumentError.value(
+      pinnedCaBytes,
+      'pinnedCaBytes',
+      'Byte sertifikat CA untuk certificate pinning tidak boleh kosong.',
+    );
+  }
+  final context = SecurityContext(withTrustedRoots: false)
+    ..setTrustedCertificatesBytes(pinnedCaBytes);
+  dio.httpClientAdapter = IOHttpClientAdapter(
+    createHttpClient: () {
+      final client = HttpClient(context: context);
+      client.badCertificateCallback = (_, _, _) => false;
+      return client;
+    },
+  );
+}
 
 /// Penanda pada `RequestOptions.extra` agar request yang sudah dicoba ulang
 /// tidak diulang lagi. Tanpa ini endpoint yang selalu 401 akan loop.
@@ -28,12 +75,17 @@ typedef SessionRenewedCallback = void Function();
 Dio buildApiClient({
   required TokenStore store,
   required AuthRepository auth,
-  String baseUrl = 'https://example-campus-api.test',
+  String baseUrl = defaultApiBaseUrl,
+  List<int>? pinnedCaBytes,
   SessionExpiredCallback? onSessionExpired,
   SessionRenewedCallback? onSessionRenewed,
   Dio? inner,
 }) {
+  validateSecureBaseUrl(baseUrl);
   final dio = inner ?? Dio(BaseOptions(baseUrl: baseUrl));
+  if (pinnedCaBytes != null) {
+    configurePinnedHttpAdapter(dio, pinnedCaBytes);
+  }
 
   dio.interceptors.add(
     InterceptorsWrapper(

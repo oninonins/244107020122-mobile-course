@@ -4,6 +4,7 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../core/secure_logger.dart';
 import '../domain/repositories/telemetry_reporter.dart';
 import '../telemetry_debug.dart';
 
@@ -31,7 +32,10 @@ class FirebaseTelemetryReporter implements TelemetryReporter {
     Map<String, Object>? parameters,
   }) async {
     if (!isValidAnalyticsEventName(name)) {
-      debugPrint('[telemetry] nama event tidak valid: $name');
+      secureDebugLog(
+        '[telemetry] nama event tidak valid: $name',
+        name: 'campus_notify.telemetry',
+      );
       return;
     }
 
@@ -44,7 +48,10 @@ class FirebaseTelemetryReporter implements TelemetryReporter {
     } on Object catch (error) {
       // Kegagalan telemetry tidak boleh menjatuhkan aplikasi, termasuk di unit
       // test saat plugin Firebase native tidak terdaftar.
-      debugPrint('[telemetry] gagal mencatat event $name: $error');
+      secureDebugLog(
+        '[telemetry] gagal mencatat event $name: $error',
+        name: 'campus_notify.telemetry',
+      );
     }
   }
 
@@ -62,14 +69,20 @@ class FirebaseTelemetryReporter implements TelemetryReporter {
         fatal: false,
       );
     } on Object catch (err) {
-      debugPrint('[telemetry] gagal mengirim non-fatal error: $err');
+      secureDebugLog(
+        '[telemetry] gagal mengirim non-fatal error: $err',
+        name: 'campus_notify.telemetry',
+      );
     }
   }
 
   @override
   void triggerTestCrash() {
     if (!telemetryDebugEnabled) {
-      debugPrint('[telemetry] uji crash dinonaktifkan pada build ini');
+      secureDebugLog(
+        '[telemetry] uji crash dinonaktifkan pada build ini',
+        name: 'campus_notify.telemetry',
+      );
       return;
     }
     FirebaseCrashlytics.instance.crash();

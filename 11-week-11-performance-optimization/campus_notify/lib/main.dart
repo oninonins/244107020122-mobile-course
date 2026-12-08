@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/secure_logger.dart';
 import 'features/announcements/presentation/pages/announcement_list_page.dart';
 import 'features/announcements/presentation/pages/announcement_page.dart';
 import 'features/announcements/presentation/pages/home_page.dart';
@@ -135,7 +136,10 @@ class _CampusNotifyAppState extends ConsumerState<CampusNotifyApp> {
         },
       );
     } on Object catch (error) {
-      debugPrint('[messaging] inisialisasi gagal: $error');
+      secureDebugLog(
+        '[messaging] inisialisasi gagal: $error',
+        name: 'campus_notify.messaging',
+      );
     }
   }
 

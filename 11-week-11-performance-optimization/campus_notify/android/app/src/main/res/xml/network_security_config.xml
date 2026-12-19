@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Tolak seluruh lalu lintas cleartext (HTTP) dan hanya percaya CA sistem
+         agar sertifikat pihak ketiga/user-installed tidak diterima diam-diam. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
